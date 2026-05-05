@@ -1,0 +1,17 @@
+# Data files - do not upload to GitHub
+data.csv
+imei_summary.csv
+trip_summary.csv
+*.xlsx
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Logs / outputs / models
+*.log
+outputs/
+checkpoints/
+*.h5
+*.keras
+*.pkl

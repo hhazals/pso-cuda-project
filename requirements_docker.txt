@@ -1,0 +1,9 @@
+# Python packages for pso_patience100_v2.py
+# TensorFlow 2.12 is already in the base Docker image — do NOT re-add it here.
+scikit-learn>=1.2.0
+xgboost>=1.7.0
+matplotlib>=3.7.0
+seaborn>=0.12.0
+pandas>=1.5.0
+numpy>=1.23.0
+scipy>=1.10.0

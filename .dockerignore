@@ -1,0 +1,11 @@
+# Keep the build context small — data and outputs are mounted at runtime
+outputs/
+checkpoints/
+__pycache__/
+*.pyc
+*.pkl
+*.log
+*.ipynb
+.git/
+*.csv
+*.json
