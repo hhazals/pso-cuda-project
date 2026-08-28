@@ -16,7 +16,7 @@ os.makedirs(CHECKPOINT_DIR, exist_ok=True)
 DATA_CSV = f"{BASE}/data.csv"
 IMEI_CSV = f"{BASE}/imei_summary.csv"
 IMEI_CSV_FALLBACK = f"{BASE}/imei.csv"
-GRADE_CSV = f"{BASE}/driver_risk_grades_axa.csv"
+GRADE_CSV = f"{BASE}/driver_risk_grades_Insurer's.csv"
 TRIP_CSV = f"{BASE}/trip.csv"
 
 print("Drive folder:", BASE)
@@ -35,10 +35,7 @@ if not globals().get("KEEP_ALIVE_STARTED", False):
 
 # In[2]:
 
-
-# ============================================================
 # CELL 1 — LOAD & CLEAN RAW GPS DATA
-# ============================================================
 import pandas as pd
 import numpy as np
 import warnings
@@ -74,11 +71,7 @@ print('Unique drivers   :', df['imei'].nunique())
 
 
 # In[3]:
-
-
-# ============================================================
 # CELL 2 — PARAMETERS & ACCEL RECOMPUTE FROM SPEED DIFF
-# ============================================================
 TRIP_GAP_SECONDS = 300    # 5-min gap -> new trip
 MIN_TRIP_RECORDS = 20     # meaningful trip threshold
 MIN_MOVING_SHARE = 0.10   # at least 10% moving points
@@ -105,11 +98,7 @@ print('Min accel (m/s2):', round(df['accel_ms2'].min(), 3))
 
 
 # In[4]:
-
-
-# ============================================================
 # CELL 3 — TRIP SEGMENTATION
-# ============================================================
 df = df.sort_values(['imei', 'timestamp']).copy()
 
 df['gap_to_prev'] = df.groupby('imei')['timestamp'].diff().dt.total_seconds().fillna(0)
@@ -162,12 +151,7 @@ print('Trip summary shape:', trip_summary.shape)
 print(trip_summary['is_meaningful_trip'].value_counts())
 
 
-# In[5]:
-
-
-# ============================================================
 # CELL 4 — DRIVER FEATURE MATRIX (imei_summary)
-#
 # 4 dimensions:
 #   A. Exposure    — how much the driver is on the road
 #   B. Aggression  — how aggressively the driver behaves
@@ -215,13 +199,7 @@ print('imei_summary shape:', imei_summary.shape)
 print('Drivers           :', len(imei_summary))
 print('Columns           :', list(imei_summary.columns))
 
-
-# In[6]:
-
-
-# ============================================================
 # CELL 5 — pct_above_120 & night_driving_h (time-weighted)
-# ============================================================
 df_s = df.sort_values(['imei', 'timestamp']).copy()
 df_s['gap_s'] = (
     df_s.groupby('imei')['timestamp']
@@ -261,10 +239,7 @@ print('imei_summary shape  :', imei_summary.shape)
 
 # In[7]:
 
-
-# ============================================================
-# CELL 6 — AXA RISK SCORE -> A-E LABELS
-# ============================================================
+# CELL 6 — Insurer's RISK SCORE -> A-E LABELS
 from sklearn.preprocessing import MinMaxScaler
 
 LABEL_FEATURES = [
@@ -274,7 +249,7 @@ LABEL_FEATURES = [
     'speed_std_between_trips',
 ]
 
-AXA_WEIGHTS = {
+Insurer's_WEIGHTS = {
     'p95_speed'               : 0.30,
     'harsh_brake_per_100km'   : 0.30,
     'mean_accel_p95'          : 0.20,
@@ -291,7 +266,7 @@ normed   = pd.DataFrame(
     columns=LABEL_FEATURES
 )
 df_label['risk_score'] = sum(
-    normed[col] * AXA_WEIGHTS[col] for col in LABEL_FEATURES
+    normed[col] * Insurer's_WEIGHTS[col] for col in LABEL_FEATURES
 )
 
 df_label['grade'], bin_edges = pd.qcut(
@@ -300,7 +275,7 @@ df_label['grade'], bin_edges = pd.qcut(
     retbins=True, duplicates='drop'
 )
 
-print('AXA grade distribution:')
+print('Insurer's grade distribution:')
 print(df_label['grade'].value_counts().sort_index())
 print('Risk score quantile edges:', np.round(bin_edges, 4))
 
@@ -317,12 +292,7 @@ print("\nRisk score distribution:")
 print(df_label['risk_score'].describe().round(4))
 
 
-# In[8]:
-
-
-# ============================================================
 # CELL 7 — EXTENDED FEATURE MATRIX (17 features, 4 dimensions)
-# ============================================================
 FEATURES = {
     'A_Exposure'   : ['total_km', 'n_trips', 'total_duration_min', 'avg_trip_distance'],
     'B_Aggression' : ['p95_speed', 'mean_accel_p95', 'mean_brake_p95',
@@ -330,8 +300,7 @@ FEATURES = {
                       'severe_brake_per_100km'],
     'C_Variability': ['speed_std_between_trips', 'brake_std_between_trips',
                       'accel_std_between_trips', 'duration_std'],
-    'D_Context'    : ['night_ratio', 'mean_moving_share', 'pct_above_120'],
-}
+    'D_Context'    : ['night_ratio', 'mean_moving_share', 'pct_above_120'],}
 ALL_FEATURES = [f for grp in FEATURES.values() for f in grp]
 
 print(f'Total features: {len(ALL_FEATURES)}')
@@ -356,13 +325,7 @@ for col in ALL_FEATURES:
 print('\nNotebook 1 complete.')
 print('df_model and imei_summary are ready in memory.')
 
-
-# In[9]:
-
-
-# ============================================================
-# CELL 9b — 3-CLASS REMAPPING
-# ============================================================
+# CLASS REMAPPING needed
 GRADE_MAP = {'A':'Low', 'B':'Low', 'C':'Medium', 'D':'High', 'E':'High'}
 
 df_model['grade'] = df_model['grade'].astype(str).map(GRADE_MAP)
@@ -378,13 +341,7 @@ print()
 print('Random baseline: 1/3 = 0.333  (was 1/5 = 0.200)')
 print('-> Continue to Cell 10 (X/y prep).')
 
-
-# In[11]:
-
-
-# ============================================================
-# CELL — ML IMPORTS + VERIFY
-# ============================================================
+# ML IMPORTS + VERIFY
 import numpy as np
 import pandas as pd
 import tensorflow as tf
@@ -396,8 +353,7 @@ from sklearn.svm import SVC
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.neighbors import KNeighborsClassifier
 from xgboost import XGBClassifier
-from sklearn.metrics import (accuracy_score, f1_score,
-                              confusion_matrix, classification_report)
+from sklearn.metrics import (accuracy_score, f1_score, confusion_matrix, classification_report)
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 import seaborn as sns
@@ -411,8 +367,7 @@ logging.basicConfig(
     filename=f'{OUTPUT_DIR}/pso_run.log',
     level=logging.INFO,
     format='%(asctime)s  %(message)s',
-    datefmt='%H:%M:%S'
-)
+    datefmt='%H:%M:%S')
 def log(msg):
     print(msg)
     logging.info(msg)
@@ -428,13 +383,7 @@ assert 'ALL_FEATURES' in dir(), 'Run Fast Load or pipeline cells first'
 print(f'Drivers : {len(df_model)}  Features: {len(ALL_FEATURES)}')
 print('Grade dist:', df_model['grade'].value_counts().sort_index().to_dict())
 
-
-# In[12]:
-
-
-# ============================================================
 # CELL — PREPARE X AND y
-# ============================================================
 X_raw = df_model[ALL_FEATURES].values.astype(np.float32)
 le    = LabelEncoder()
 y     = le.fit_transform(df_model['grade'])
@@ -446,13 +395,7 @@ CLASS_NAMES = list(le.classes_)
 print(f'X shape : {X_raw.shape}')
 print(f'Classes : {le.classes_}  Per-class: {np.bincount(y)}')
 
-
-# In[14]:
-
-
-# ============================================================
 # CELL — MODEL BUILDER + CV HELPERS
-# ============================================================
 N_SPLITS   = 10
 MAX_EPOCHS = 1000
 BATCH_SIZE = 32
@@ -464,10 +407,8 @@ LR_REDUCE = keras.callbacks.ReduceLROnPlateau(
     monitor='val_accuracy', factor=0.5,
     patience=30, min_lr=1e-5, verbose=0)
 
-
 def rbf_activation(x):
     return K.exp(-K.square(x))
-
 
 def build_cnn(cnn_act='relu', fc_act='linear',
               filters_1=32, filters_2=64, kernel_size=3,
@@ -496,7 +437,6 @@ def build_cnn(cnn_act='relu', fc_act='linear',
               loss='sparse_categorical_crossentropy', metrics=['accuracy'])
     return m
 
-
 def augment(X, y_arr, noise_std=0.02, copies=2):
     parts_X, parts_y = [X], [y_arr]
     for _ in range(copies):
@@ -504,7 +444,6 @@ def augment(X, y_arr, noise_std=0.02, copies=2):
         parts_X.append(np.clip(X + noise, 0, 1))
         parts_y.append(y_arr)
     return np.vstack(parts_X), np.concatenate(parts_y)
-
 
 def cv_cnn_softmax(cnn_act='relu', fc_act='linear', label='',
                    collect_preds=False, collect_history=False):
@@ -546,7 +485,6 @@ def cv_cnn_softmax(cnn_act='relu', fc_act='linear', label='',
         return accs, fold_histories
     return accs
 
-
 def cv_svm(collect_preds=False):
     print('\n[SVM - RBF kernel]')
     _t0 = time.time()
@@ -567,7 +505,6 @@ def cv_svm(collect_preds=False):
     if collect_preds:
         return accs, np.array(all_true), np.array(all_pred)
     return accs
-
 
 def cv_shared_hybrid(cnn_act='relu', k_knn=5, n_rf=200,
                      filters_1=32, filters_2=64, kernel_size=3,
@@ -606,8 +543,7 @@ def cv_shared_hybrid(cnn_act='relu', k_knn=5, n_rf=200,
             'cnn_xgb': XGBClassifier(n_estimators=200, learning_rate=0.1,
                                       max_depth=4, use_label_encoder=False,
                                       eval_metric='mlogloss', random_state=SEED,
-                                      verbosity=0),
-        }
+                                      verbosity=0),}
         fold_accs = {}
         for name, clf in clfs.items():
             clf.fit(Ftr, y[tr])
@@ -633,7 +569,6 @@ def cv_shared_hybrid(cnn_act='relu', k_knn=5, n_rf=200,
         log(f'  {name}: avg={avg:.3f}')
     return res
 
-
 def cv_xgboost(collect_preds=False):
     print('\\n[XGBoost - standalone]')
     skf = StratifiedKFold(n_splits=N_SPLITS, shuffle=True, random_state=SEED)
@@ -646,8 +581,7 @@ def cv_xgboost(collect_preds=False):
         clf = XGBClassifier(
             n_estimators=200, learning_rate=0.1,
             max_depth=4, eval_metric='mlogloss',
-            random_state=SEED, verbosity=0
-        )
+            random_state=SEED, verbosity=0)
         clf.fit(Xtr, y[tr])
         preds = clf.predict(Xte)
         acc   = round(accuracy_score(y[te], preds), 3)
@@ -675,12 +609,7 @@ print(f'Ready. N_FEATURES={N_FEATURES}  N_CLASSES={N_CLASSES}')
 build_cnn().summary()
 
 
-# In[15]:
-
-
-# ============================================================
-# CELL — CNN: ALL ACTIVATIONS + SOFTMAX VARIANTS
-# ============================================================
+# CNN: ALL ACTIVATIONS + SOFTMAX VARIANTS
 R = {}
 H = {}
 
@@ -701,13 +630,7 @@ print('\n=== CNN BLOCK COMPLETE ===')
 for k in R:
     print(f'  {k:<22} avg={np.mean(_accs(k)):.3f}')
 
-
-# In[ ]:
-
-
-# ============================================================
-# CELL — OTHER CLASSIFIERS
-# ============================================================
+# OTHER CLASSIFIERS
 from xgboost import XGBClassifier
 print('=== BASELINES ===')
 R['svm']     = cv_svm(collect_preds=True)
@@ -725,13 +648,7 @@ print('\n=== CLASSIFIER BLOCK COMPLETE ===')
 for k in ['svm','xgboost','cnn_svm','cnn_rf','cnn_knn','cnn_xgb']:
     print(f'  {k:<22} avg={np.mean(_accs(k)):.3f}')
 
-
-# In[ ]:
-
-
-# ============================================================
-# CELL 14 — TABLE 3: CNN Activation Comparison
-# ============================================================
+# TABLE 3: CNN Activation Comparison
 def _accs(k): return R[k][0] if isinstance(R[k], tuple) else R[k]
 
 tab3 = make_table(
@@ -741,13 +658,7 @@ tab3 = make_table(
     title='Tab. 3  CNN accuracy: reLU vs Sigmoid vs Tanh'
 )
 
-
-# In[ ]:
-
-
-# ============================================================
-# CELL 15 — TABLE 5: CNN-Softmax FC Layer
-# ============================================================
+# TABLE 5: CNN-Softmax FC Layer
 def _accs(k): return R[k][0] if isinstance(R[k], tuple) else R[k]
 
 tab5 = make_table(
@@ -756,13 +667,8 @@ tab5 = make_table(
     title='Tab. 5  CNN-Softmax accuracy when CNN activation = reLU'
 )
 
+# TABLE 8: Full Model Comparison
 
-# In[ ]:
-
-
-# ============================================================
-# CELL 16 — TABLE 8: Full Model Comparison
-# ============================================================
 def _accs(k): return R[k][0] if isinstance(R[k], tuple) else R[k]
 
 tab8 = make_table(
@@ -777,13 +683,7 @@ tab8 = make_table(
     title='Tab. 8  Accuracy of user driving behaviour judgement'
 )
 
-
-# In[ ]:
-
-
-# ============================================================
 # CELL 17 — ANALYSIS
-# ============================================================
 GRADE_LABELS = list(le.classes_)
 def _accs(k): return R[k][0] if isinstance(R[k], tuple) else R[k]
 def _preds(k): return R[k][1], R[k][2]
@@ -795,8 +695,8 @@ cm_models = [
     ('CNN-RF',                  'cnn_rf'),
     ('CNN-kNN',                 'cnn_knn'),
     ('CNN-XGBoost',             'cnn_xgb'),
-    ('CNN-Softmax\n(reLU+Lin)', 'cnn_relu_linear'),
-]
+    ('CNN-Softmax\n(reLU+Lin)', 'cnn_relu_linear'),]
+    
 fig, axes = plt.subplots(2, 4, figsize=(28, 12))
 fig.suptitle('Confusion Matrices — 10-Fold Aggregated Predictions',
              fontsize=13, fontweight='bold')
@@ -897,12 +797,6 @@ else:
     print('H dict empty — run CNN block (Cell 13) first')
 
 
-# In[ ]:
-
-
-# ============================================================
-# CELL 18 — SUMMARY DASHBOARD
-# ============================================================
 def _accs(k): return R[k][0] if isinstance(R[k], tuple) else R[k]
 
 summary = pd.DataFrame({
@@ -973,16 +867,11 @@ timing_df.to_csv(f'{OUTPUT_DIR}/timing_summary.csv', index=False)
 log('Timing summary saved to timing_summary.csv')
 
 
-# In[ ]:
-
-
-# ============================================================
 # PSO — HYPERPARAMETER SEARCH (3-fold CV for speed)
-#
 # PSO_PATIENCE = 100  →  early stop after 100 iters without improvement
 # Full 300 iterations will always run.
-# Convergence point is tracked in log for thesis reporting.
-# ============================================================
+# Convergence point is tracked in log for thesis reporting
+
 import random
 
 PSO_CKPT_PATH = f"{CHECKPOINT_DIR}/pso_checkpoint.pkl"
@@ -1157,6 +1046,7 @@ for it in range(start_iter, PSO_ITERATIONS):
 PSO_BEST = dict(zip(PARAM_NAMES, snap(gbest_pos)))
 _pso_total = time.time() - _pso_start
 TIMING['PSO_search'] = _pso_total
+
 print(f'\n=== PSO COMPLETE ===')
 print(f'Best 3-fold accuracy : {gbest_val:.3f}')
 print(f'Best hyperparameters : {PSO_BEST}')
@@ -1167,18 +1057,11 @@ with open(f'{OUTPUT_DIR}/pso_best.json', 'w') as f:
                'time_seconds': float(_pso_total)}, f, indent=2)
 print(f'Saved PSO best -> {OUTPUT_DIR}/pso_best.json')
 
-
-# In[ ]:
-
-
-# ============================================================
 # PSO-TUNED FINAL EVALUATION (10-fold)
-# ============================================================
 print('PSO best config:', PSO_BEST)
 print('Running 10-fold final evaluation...')
 
 R_OPT = {}
-
 R_OPT['svm']     = R.get('svm',     cv_svm(collect_preds=True))
 R_OPT['xgboost'] = R.get('xgboost', cv_xgboost(collect_preds=True))
 
@@ -1192,8 +1075,7 @@ hybrid_opt = cv_shared_hybrid(
     kernel_size = PSO_BEST['kernel_size'],
     dropout     = PSO_BEST['dropout'],
     dense_units = PSO_BEST['dense_units'],
-    lr          = PSO_BEST['lr'],
-)
+    lr          = PSO_BEST['lr'],)
 for k in ['cnn_svm','cnn_rf','cnn_knn','cnn_xgb']:
     R_OPT[k] = (hybrid_opt[k]['accs'],
                 hybrid_opt[k]['true'],
